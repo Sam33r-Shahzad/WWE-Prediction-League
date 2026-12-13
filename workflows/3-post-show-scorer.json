@@ -1,0 +1,916 @@
+{
+  "name": "WWE Fantasy · 3 · Post-show Scorer",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 3 · Post-show Scorer\nHourly. For each event whose bell time was more than `RESULTS_DELAY_HOURS` (default 4) ago and isn't scored:\n1. **Lock** it (`status = locked`).\n2. Reuse saved results, or **scrape** `results_source_url` (Wikipedia → wikitext via the parse API) and let the **LLM** map results onto the known card.\n3. Only if every match has a clear outcome: save results, **score** unscored predictions, call the idempotent RPC `increment_leaderboard_points` once per prediction, mark the event **scored**, post the leaderboard.\n\nAnything missing/ambiguous → event stays `locked` and is retried next hour. Re-runs never double-count (RPC returns false for already-scored predictions).",
+        "height": 360,
+        "width": 620
+      },
+      "id": "04214e98-1859-589d-9a2c-18038f86abdc",
+      "name": "About",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### Scoring (edit constants in *Calculate Points*)\n- Correct winner: **10**\n- Correct main-event winner: **20**\n- Perfect card (≥3 scorable matches, all correct): **+25**\n- Draw / no contest: unscorable, no points",
+        "height": 200,
+        "width": 380,
+        "color": 5
+      },
+      "id": "134a1be0-c2c8-55db-949b-09b49378a687",
+      "name": "Scoring rules",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1980,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### OpenRouter\n*OpenRouter Chat Model* uses an **OpenAI-type credential** named *OpenRouter* with **Base URL** `https://openrouter.ai/api/v1` and your `OPENROUTER_API_KEY`. Model = `$env.LLM_MODEL` (any OpenRouter slug, default `anthropic/claude-sonnet-4.5`).",
+        "height": 200,
+        "width": 420,
+        "color": 4
+      },
+      "id": "fe6d0b39-67fb-53c8-8745-d28ebd644625",
+      "name": "LLM",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1320,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "2e76863a-1784-5060-96df-cb8643edd3db",
+      "name": "Hourly",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "events",
+        "returnAll": true,
+        "filterType": "string",
+        "filterString": "=status=in.(upcoming,locked)&event_date=lt.{{ $now.minus({ hours: Number($env.RESULTS_DELAY_HOURS || 4) }).toUTC().toISO() }}&order=event_date.asc"
+      },
+      "id": "c4d12fa0-edd1-5b77-ac90-df7703750759",
+      "name": "Get Finished Events",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        200,
+        0
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "REPLACE_WITH_SUPABASE_CREDENTIAL",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "events",
+        "filterType": "string",
+        "filterString": "=id=eq.{{ $json.id }}",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "status",
+              "fieldValue": "locked"
+            }
+          ]
+        }
+      },
+      "id": "94e05b78-b482-5c5a-abe7-efef523eca6e",
+      "name": "Lock Events",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        400,
+        0
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "REPLACE_WITH_SUPABASE_CREDENTIAL",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "5aa2ff43-45d1-5d96-bd8c-a4bbf38aa3c5",
+      "name": "Loop Events",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        600,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "13851401-242b-5833-938c-e268ea5ef082",
+              "leftValue": "={{ Array.isArray($json.results) && $json.results.length > 0 && $json.results.every(r => r.outcome && r.outcome !== 'unknown') }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "1ebba963-7ee5-5792-986d-b7789f53e770",
+      "name": "Has Saved Results?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        820,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const e = $('Loop Events').first().json;\nconst src = String(e.results_source_url || '').trim();\nlet url = src;\nlet kind = 'html';\nconst wiki = src.match(/^https:\\/\\/([a-z-]+)\\.(?:m\\.)?wikipedia\\.org\\/wiki\\/([^?#]+)/i);\nif (wiki) {\n  // The parse API returns clean wikitext, which contains the results table.\n  url = `https://${wiki[1]}.wikipedia.org/w/api.php?action=parse&page=${wiki[2]}` +\n        '&prop=wikitext&format=json&formatversion=2&redirects=1';\n  kind = 'wikitext';\n}\nreturn [{ json: { url: url || 'https://invalid.localhost/', kind, has_source: Boolean(src) } }];\n"
+      },
+      "id": "0ebe8926-c779-515b-b0aa-2e832faf4751",
+      "name": "Build Source URL",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "={{ $env.SCRAPER_USER_AGENT || 'wwe-fantasy-bot/1.0' }}"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text"
+            }
+          },
+          "timeout": 30000
+        }
+      },
+      "id": "a29e2f01-f526-5ac1-84af-fd2ef8ee9377",
+      "name": "Fetch Results Page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1240,
+        200
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const src = $('Build Source URL').first().json;\nconst e = $('Loop Events').first().json;\nlet raw = $input.first().json.data ?? '';\nif (typeof raw !== 'string') raw = JSON.stringify(raw);\nlet text = '';\n\nif (!src.has_source) {\n  text = '';\n} else if (src.kind === 'wikitext') {\n  try { text = JSON.parse(raw)?.parse?.wikitext ?? ''; } catch { text = ''; }\n  const start = text.search(/==+\\s*Results\\s*==+/i);\n  if (start >= 0) text = text.slice(start);\n  text = text\n    .replace(/<ref[^>]*\\/>/gi, '')\n    .replace(/<ref[\\s\\S]*?<\\/ref>/gi, '')\n    .replace(/<!--[\\s\\S]*?-->/g, '');\n} else {\n  text = raw\n    .replace(/<script[\\s\\S]*?<\\/script>/gi, ' ')\n    .replace(/<style[\\s\\S]*?<\\/style>/gi, ' ')\n    .replace(/<br\\s*\\/?>/gi, '\\n')\n    .replace(/<\\/(p|div|tr|li|h\\d)>/gi, '\\n')\n    .replace(/<[^>]+>/g, ' ')\n    .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '\"').replace(/&#39;/g, \"'\")\n    .replace(/[ \\t]+/g, ' ')\n    .replace(/\\n\\s*\\n+/g, '\\n');\n}\n\ntext = text.trim().slice(0, 15000);\nconst card = (e.matches || []).map((m) => ({\n  match_no: m.match_no, title: m.title, participants: m.participants,\n}));\nreturn [{\n  json: {\n    has_content: text.length >= 200,\n    event_name: e.name,\n    event_date: e.event_date,\n    card_json: JSON.stringify(card),\n    content: text,\n  },\n}];\n"
+      },
+      "id": "bb87fcf8-fd17-5f7f-a431-d86a01ef8374",
+      "name": "Trim Content",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1440,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "30a012f4-2179-5286-8c8b-4a3f216ae23c",
+              "leftValue": "={{ $json.has_content }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "e011aa04-9514-517e-bc78-79039cfa07c4",
+      "name": "Has Content?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1640,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Event: {{ $json.event_name }} (bell time {{ $json.event_date }})\n\nMatch card JSON:\n{{ $json.card_json }}\n\nScraped source text:\n<<<\n{{ $json.content }}\n>>>",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "type": "SystemMessagePromptTemplate",
+              "message": "You extract professional wrestling match results for a fantasy league scorer. You receive the official match card as JSON (match_no, title, participants) and text scraped from Wikipedia or Cagematch about the event. For EVERY match on the card return one result with match_no, outcome and winner. outcome is: win (the text clearly states who won), draw (draw or time-limit draw), no_contest (no contest, double count-out or double disqualification), or unknown (the match is not in the text, or the result is unclear). winner must be copied EXACTLY from that match's participants list (pick the participant or team that won) and must be null unless outcome is win. Never guess. Ignore predictions, previews, betting odds and matches that are not on the card. Set event_complete to true only if the text reports results of the event as having already happened."
+            }
+          ]
+        }
+      },
+      "id": "bc9c3888-2a0e-5e81-99ae-8d101aa2cc16",
+      "name": "Extract Winners",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.5,
+      "position": [
+        1860,
+        120
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $env.LLM_MODEL || 'anthropic/claude-sonnet-4.5' }}"
+        },
+        "options": {
+          "temperature": 0,
+          "maxRetries": 2,
+          "timeout": 60000
+        }
+      },
+      "id": "d1efafb4-f208-5fbb-bc54-25d3593ad2e6",
+      "name": "OpenRouter Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1800,
+        360
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "REPLACE_WITH_OPENROUTER_CREDENTIAL",
+          "name": "OpenRouter"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"event_complete\": {\n      \"type\": \"boolean\"\n    },\n    \"results\": {\n      \"type\": \"array\",\n      \"items\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"match_no\": {\n            \"type\": \"integer\"\n          },\n          \"winner\": {\n            \"type\": [\n              \"string\",\n              \"null\"\n            ]\n          },\n          \"outcome\": {\n            \"type\": \"string\",\n            \"enum\": [\n              \"win\",\n              \"draw\",\n              \"no_contest\",\n              \"unknown\"\n            ]\n          }\n        },\n        \"required\": [\n          \"match_no\",\n          \"winner\",\n          \"outcome\"\n        ]\n      }\n    }\n  },\n  \"required\": [\n    \"event_complete\",\n    \"results\"\n  ]\n}"
+      },
+      "id": "29dcddb9-851a-5f2a-93df-e7803380a01c",
+      "name": "Structured Output Parser",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.2,
+      "position": [
+        1980,
+        360
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Re-validate the LLM output against the card: winners must be real participants.\nconst e = $('Loop Events').first().json;\nconst out = $input.first().json.output ?? $input.first().json;\nconst norm = (s) => String(s ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '')\n  .replace(/\\s+/g, ' ').trim().toLowerCase();\nconst given = new Map((Array.isArray(out?.results) ? out.results : []).map((r) => [Number(r.match_no), r]));\nconst allowed = new Set(['win', 'draw', 'no_contest']);\n\nconst results = (e.matches || []).map((m) => {\n  const r = given.get(Number(m.match_no)) || {};\n  let outcome = allowed.has(r.outcome) ? r.outcome : 'unknown';\n  let winner = null;\n  if (outcome === 'win') {\n    winner = m.participants.find((p) => norm(p) === norm(r.winner)) ?? null;\n    if (!winner) outcome = 'unknown';   // hallucinated or misspelled winner\n  }\n  return { match_no: m.match_no, winner, outcome };\n});\n\nconst complete = out?.event_complete === true && results.length > 0 &&\n  results.every((r) => r.outcome !== 'unknown');\nreturn [{ json: { complete, results } }];\n"
+      },
+      "id": "372122f0-a905-5b11-b4ad-3f2180422d13",
+      "name": "Check Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2160,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "29e51a1d-69dc-53df-8536-b13f831f17c9",
+              "leftValue": "={{ $json.complete }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "51ea5738-6d8b-5c93-8b5b-81542b69c043",
+      "name": "Results Complete?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2360,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "events",
+        "filterType": "string",
+        "filterString": "=id=eq.{{ $('Loop Events').first().json.id }}",
+        "dataToSend": "autoMapInputData",
+        "inputsToIgnore": "complete"
+      },
+      "id": "d2b56e89-6ddf-5c91-89da-dddc0f9c905b",
+      "name": "Save Results",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2560,
+        40
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "REPLACE_WITH_SUPABASE_CREDENTIAL",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Both branches (saved results / freshly extracted) arrive here with the full event row.\nconst e = $input.first().json;\nreturn [{ json: { event_id: e.id, name: e.name, slug: e.slug, matches: e.matches || [], results: e.results || [] } }];\n"
+      },
+      "id": "97a628aa-d446-53c7-88b6-2119522d8b1c",
+      "name": "Scoring Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2780,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "predictions",
+        "returnAll": true,
+        "filterType": "string",
+        "filterString": "=event_id=eq.{{ $json.event_id }}&scored=eq.false"
+      },
+      "id": "15c46eeb-f7ae-5fc3-a4dd-456fcb422cb5",
+      "name": "Get Predictions",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        2980,
+        -40
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "REPLACE_WITH_SUPABASE_CREDENTIAL",
+          "name": "Supabase account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "// ---- Scoring rules (spec §5.4) -------------------------------------------\nconst POINTS_CORRECT = 10;\nconst POINTS_MAIN_EVENT = 20;\nconst PERFECT_CARD_BONUS = 25;\nconst PERFECT_CARD_MIN_MATCHES = 3;\n// ---------------------------------------------------------------------------\nconst ctx = $('Scoring Context').first().json;\nconst norm = (s) => String(s ?? '').normalize('NFKD').replace(/[̀-ͯ]/g, '')\n  .replace(/\\s+/g, ' ').trim().toLowerCase();\nconst byNo = new Map(ctx.matches.map((m) => [String(m.match_no), m]));\nconst scorable = ctx.results.filter((r) => r.outcome === 'win' && r.winner && byNo.has(String(r.match_no)));\n\nconst scores = [];\nfor (const item of $input.all()) {\n  const p = item.json;\n  if (!p.id) continue;                    // empty item from alwaysOutputData\n  let points = 0;\n  let correct = 0;\n  for (const r of scorable) {\n    const pick = p.picks?.[String(r.match_no)];\n    if (pick && norm(pick) === norm(r.winner)) {\n      correct += 1;\n      points += byNo.get(String(r.match_no)).is_main_event ? POINTS_MAIN_EVENT : POINTS_CORRECT;\n    }\n  }\n  if (scorable.length >= PERFECT_CARD_MIN_MATCHES && correct === scorable.length) points += PERFECT_CARD_BONUS;\n  scores.push({ json: { prediction_id: p.id, display_name: p.display_name || p.discord_username, points, correct } });\n}\nreturn scores.length ? scores : [{ json: { none: true } }];\n"
+      },
+      "id": "ef7617f8-5f2a-5111-88aa-ab8edc880a18",
+      "name": "Calculate Points",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3180,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "bcaaa5de-2690-540b-acc5-171397dcc56e",
+              "leftValue": "={{ Boolean($json.prediction_id) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "dcbc449d-c34f-5963-a271-36a5177f06de",
+      "name": "Has Scores?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3380,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/rpc/increment_leaderboard_points",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "supabaseApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ p_prediction_id: $json.prediction_id, p_points: $json.points, p_correct: $json.correct }) }}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "a39b49e3-459e-5fe6-902c-82991713ff02",
+      "name": "Increment Leaderboard",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3600,
+        -120
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "REPLACE_WITH_SUPABASE_CREDENTIAL",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "events",
+        "filterType": "string",
+        "filterString": "=id=eq.{{ $('Scoring Context').first().json.event_id }}",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "status",
+              "fieldValue": "scored"
+            },
+            {
+              "fieldId": "scored_at",
+              "fieldValue": "={{ $now.toUTC().toISO() }}"
+            }
+          ]
+        }
+      },
+      "id": "f7e3f265-45d0-5d2d-8e6d-a97637819f19",
+      "name": "Mark Event Scored",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        3820,
+        -40
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "REPLACE_WITH_SUPABASE_CREDENTIAL",
+          "name": "Supabase account"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "leaderboard",
+        "returnAll": false,
+        "filterType": "string",
+        "filterString": "=order=total_points.desc,correct_picks.desc,display_name.asc",
+        "limit": 10
+      },
+      "id": "3dd57c1c-42ae-55dc-885f-51737e153ffa",
+      "name": "Get Leaderboard",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        4020,
+        -40
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "REPLACE_WITH_SUPABASE_CREDENTIAL",
+          "name": "Supabase account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const safe = (s) => String(s ?? '')\n  .replace(/@/g, '@​')                 // no @everyone / @here / user pings\n  .replace(/([\\\\*_~`|>])/g, '\\\\$1');        // escape markdown\n\nconst ctx = $('Scoring Context').first().json;\nconst scores = $('Calculate Points').all().map((i) => i.json).filter((s) => s.prediction_id);\nconst rows = $input.all().map((i) => i.json).filter((r) => r.discord_username);\nconst medal = (rank) => ({ 1: '🥇', 2: '🥈', 3: '🥉' }[rank] || `${rank}.`);\n\nconst byNo = new Map(ctx.results.map((r) => [Number(r.match_no), r]));\nconst resultLines = ctx.matches.map((m) => {\n  const r = byNo.get(Number(m.match_no));\n  if (!r || r.outcome === 'unknown') return `❔ ${safe(m.title)}`;\n  if (r.outcome === 'win') return `✅ ${safe(m.title)} — **${safe(r.winner)}**`;\n  return `➖ ${safe(m.title)} — ${r.outcome === 'draw' ? 'Draw' : 'No contest'}`;\n});\n\nconst top = scores.slice().sort((a, b) => b.points - a.points || b.correct - a.correct).slice(0, 3)\n  .map((s) => `${safe(s.display_name)} **+${s.points}** (${s.correct} correct)`);\n\n// Standard competition ranking: equal (points, correct) share a rank.\nlet rank = 0;\nlet prev = null;\nconst board = rows.map((r, i) => {\n  const key = `${r.total_points}|${r.correct_picks}`;\n  if (key !== prev) { rank = i + 1; prev = key; }\n  return `${medal(rank)} ${safe(r.display_name || r.discord_username)} — **${r.total_points}** pts`;\n});\n\nconst base = ($env.APP_BASE_URL || '').replace(/\\/+$/, '');\nconst parts = [\n  `🏁 **${safe(ctx.name)}** has been scored!`,\n  `**Results**\\n${resultLines.join('\\n')}`,\n  top.length ? `**Top scorers tonight**\\n${top.join('\\n')}` : '_No predictions were submitted for this event._',\n  board.length ? `**Leaderboard — Top 10**\\n${board.join('\\n')}` : '',\n  base ? `📊 Full standings: ${base}/leaderboard` : '',\n].filter(Boolean);\n\nlet content = parts.join('\\n\\n');\nif (content.length > 2000) content = content.slice(0, 1990) + '\\n…';\nreturn [{ json: { content } }];\n"
+      },
+      "id": "b1445c7f-5dd5-51f8-a645-2bf053af2fa8",
+      "name": "Build Announcement",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4220,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "webhook",
+        "operation": "sendLegacy",
+        "content": "={{ $json.content }}",
+        "options": {}
+      },
+      "id": "59d65881-326e-563e-bd18-f522549419f9",
+      "name": "Post Leaderboard",
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        4420,
+        -40
+      ],
+      "credentials": {
+        "discordWebhookApi": {
+          "id": "REPLACE_WITH_DISCORD_CREDENTIAL",
+          "name": "Discord Webhook"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Hourly": {
+      "main": [
+        [
+          {
+            "node": "Get Finished Events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Finished Events": {
+      "main": [
+        [
+          {
+            "node": "Lock Events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lock Events": {
+      "main": [
+        [
+          {
+            "node": "Loop Events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Events": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Has Saved Results?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Saved Results?": {
+      "main": [
+        [
+          {
+            "node": "Scoring Context",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build Source URL",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Source URL": {
+      "main": [
+        [
+          {
+            "node": "Fetch Results Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Results Page": {
+      "main": [
+        [
+          {
+            "node": "Trim Content",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trim Content": {
+      "main": [
+        [
+          {
+            "node": "Has Content?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Content?": {
+      "main": [
+        [
+          {
+            "node": "Extract Winners",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenRouter Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Extract Winners",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Extract Winners",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Winners": {
+      "main": [
+        [
+          {
+            "node": "Check Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Results": {
+      "main": [
+        [
+          {
+            "node": "Results Complete?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Results Complete?": {
+      "main": [
+        [
+          {
+            "node": "Save Results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop Events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Results": {
+      "main": [
+        [
+          {
+            "node": "Scoring Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scoring Context": {
+      "main": [
+        [
+          {
+            "node": "Get Predictions",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Predictions": {
+      "main": [
+        [
+          {
+            "node": "Calculate Points",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Points": {
+      "main": [
+        [
+          {
+            "node": "Has Scores?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Scores?": {
+      "main": [
+        [
+          {
+            "node": "Increment Leaderboard",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark Event Scored",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Increment Leaderboard": {
+      "main": [
+        [
+          {
+            "node": "Mark Event Scored",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Event Scored": {
+      "main": [
+        [
+          {
+            "node": "Get Leaderboard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Leaderboard": {
+      "main": [
+        [
+          {
+            "node": "Build Announcement",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Announcement": {
+      "main": [
+        [
+          {
+            "node": "Post Leaderboard",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post Leaderboard": {
+      "main": [
+        [
+          {
+            "node": "Loop Events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

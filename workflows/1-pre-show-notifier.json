@@ -1,0 +1,185 @@
+{
+  "name": "WWE Fantasy · 1 · Pre-show Notifier",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 1 · Pre-show Notifier\nEvery 6 hours: finds **upcoming** events whose bell time is within `NOTIFY_WINDOW_HOURS` (default 72) and that were **never announced**, posts the match card + pick link to Discord, then sets `notified_at` so each event is announced exactly once.\n\n**Needs:** credentials *Supabase account*, *Discord Webhook*; env `PICKS_URL_TEMPLATE` (e.g. `https://league.example.com/events/{slug}`), `NOTIFY_WINDOW_HOURS`.\n\nIf no events match, Supabase returns no rows and the run simply ends.",
+        "height": 260,
+        "width": 520
+      },
+      "id": "baac718c-5af7-555b-af1a-0cdaad3f2ccd",
+      "name": "About",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -300
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "f3082d8d-5e3a-5866-8166-900168e6930d",
+      "name": "Every 6 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "events",
+        "returnAll": true,
+        "filterType": "string",
+        "filterString": "=status=eq.upcoming&notified_at=is.null&event_date=gt.{{ $now.toUTC().toISO() }}&event_date=lte.{{ $now.plus({ hours: Number($env.NOTIFY_WINDOW_HOURS || 72) }).toUTC().toISO() }}&order=event_date.asc"
+      },
+      "id": "05c39ed9-808d-54c9-b64a-1437948b403b",
+      "name": "Get Upcoming Events",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "REPLACE_WITH_SUPABASE_CREDENTIAL",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const safe = (s) => String(s ?? '')\n  .replace(/@/g, '@​')                 // no @everyone / @here / user pings\n  .replace(/([\\\\*_~`|>])/g, '\\\\$1');        // escape markdown\n\nconst e = $json;\nconst unix = Math.floor(new Date(e.event_date).getTime() / 1000);\nconst template = $env.PICKS_URL_TEMPLATE || '';\nconst link = template.replace('{slug}', encodeURIComponent(e.slug));\n\nconst lines = (e.matches || []).map((m) =>\n  `**${m.match_no}.** ${safe(m.title)}${m.is_main_event ? '  🔥 **MAIN EVENT**' : ''}\\n` +\n  `      ${m.participants.map(safe).join(' vs. ')}`);\n\nconst head = `📣 **${safe(e.name)}** — predictions are OPEN!\\n` +\n  `🔔 Picks lock at <t:${unix}:F> (<t:${unix}:R>)\\n\\n`;\nconst tail = link ? `\\n\\n👉 **Make your picks:** ${link}` : '';\n\n// Discord limit is 2000 chars: drop card lines from the end if needed.\nlet card = lines.slice();\nlet content = head + card.join('\\n') + tail;\nwhile (content.length > 2000 && card.length > 1) {\n  card.pop();\n  content = head + card.join('\\n') + '\\n…and more' + tail;\n}\n\nreturn { json: { id: e.id, slug: e.slug, content: content.slice(0, 2000) } };\n",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "93580376-2b96-5e06-9c37-e0eb89ff6acd",
+      "name": "Build Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "webhook",
+        "operation": "sendLegacy",
+        "content": "={{ $json.content }}",
+        "options": {}
+      },
+      "id": "674d69ac-4fb1-5850-ba40-e9a9c54b91be",
+      "name": "Post to Discord",
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "credentials": {
+        "discordWebhookApi": {
+          "id": "REPLACE_WITH_DISCORD_CREDENTIAL",
+          "name": "Discord Webhook"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "events",
+        "filterType": "string",
+        "filterString": "=id=eq.{{ $('Build Message').item.json.id }}",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "notified_at",
+              "fieldValue": "={{ $now.toUTC().toISO() }}"
+            }
+          ]
+        }
+      },
+      "id": "96e48d17-8046-5de8-8cd4-ff1005eb40ce",
+      "name": "Mark Notified",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        880,
+        0
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "REPLACE_WITH_SUPABASE_CREDENTIAL",
+          "name": "Supabase account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every 6 Hours": {
+      "main": [
+        [
+          {
+            "node": "Get Upcoming Events",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Upcoming Events": {
+      "main": [
+        [
+          {
+            "node": "Build Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Message": {
+      "main": [
+        [
+          {
+            "node": "Post to Discord",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post to Discord": {
+      "main": [
+        [
+          {
+            "node": "Mark Notified",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}

@@ -1,0 +1,390 @@
+{
+  "name": "WWE Fantasy · 2 · Prediction Collector",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Path A · Fallback form\nFor users who prefer not to use the web app. The form only collects input; **Flask validates** (deadline, names vs. card) and saves via `POST {API_BASE_URL}/api/predictions`. The completion page shows Flask's answer.\n\nLink format: `https://<n8n>/form/wwe-predictions?event=<slug>` (the hidden **event** field is filled from the query string). Type winners next to the match numbers shown in Discord. Discord confirmation comes from Path B.",
+        "height": 280,
+        "width": 560
+      },
+      "id": "a7303c25-d4b1-589c-a93c-5310ee10a7ea",
+      "name": "About Path A",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        -340
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Path B · Confirmation webhook\nFlask calls this after **every** saved prediction (web app or form). Header auth: `X-Webhook-Secret` must match the *Prediction Webhook Auth* credential (= `N8N_WEBHOOK_SECRET` in backend/.env). Responds 204 immediately, then posts to Discord. Picks are never revealed.\n\nCopy this node's **Production URL** into `N8N_PREDICTION_WEBHOOK_URL`.",
+        "height": 240,
+        "width": 560
+      },
+      "id": "9023340d-94fd-593a-9c58-2feaa55fdcb6",
+      "name": "About Path B",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -80,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "path": "wwe-predictions",
+        "formTitle": "WWE Fantasy League — Picks",
+        "formDescription": "Type the winner for each match number from the Discord announcement. Leave a match blank to skip it. You can resubmit until bell time — your latest picks count.",
+        "formFields": {
+          "values": [
+            {
+              "fieldType": "hiddenField",
+              "fieldName": "event"
+            },
+            {
+              "fieldLabel": "Discord Username",
+              "placeholder": "e.g. rowdyronda",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Match 1 Winner",
+              "placeholder": "Wrestler or team name"
+            },
+            {
+              "fieldLabel": "Match 2 Winner",
+              "placeholder": "Wrestler or team name"
+            },
+            {
+              "fieldLabel": "Match 3 Winner",
+              "placeholder": "Wrestler or team name"
+            },
+            {
+              "fieldLabel": "Match 4 Winner",
+              "placeholder": "Wrestler or team name"
+            },
+            {
+              "fieldLabel": "Match 5 Winner",
+              "placeholder": "Wrestler or team name"
+            },
+            {
+              "fieldLabel": "Match 6 Winner",
+              "placeholder": "Wrestler or team name"
+            },
+            {
+              "fieldLabel": "Match 7 Winner",
+              "placeholder": "Wrestler or team name"
+            },
+            {
+              "fieldLabel": "Match 8 Winner",
+              "placeholder": "Wrestler or team name"
+            }
+          ]
+        },
+        "options": {
+          "buttonLabel": "Lock in my picks"
+        }
+      },
+      "id": "a1507c8f-091a-59f7-a436-e4a16ffda1d2",
+      "name": "Prediction Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "b2686b7c-d1fc-53d1-b04a-76ea4a16a572"
+    },
+    {
+      "parameters": {
+        "jsCode": "const f = $json;\nconst picks = {};\nfor (let i = 1; i <= 8; i++) {\n  const value = String(f[`Match ${i} Winner`] ?? '').trim();\n  if (value) picks[String(i)] = value;\n}\nreturn {\n  json: {\n    event_slug: String(f.event ?? '').trim(),\n    discord_username: String(f['Discord Username'] ?? '').trim(),\n    picks,\n  },\n};\n",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "23ee6ebc-e10b-5251-acf3-e4ac63bee1c2",
+      "name": "Build Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.API_BASE_URL }}/api/predictions",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Client",
+              "value": "n8n-form"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          },
+          "timeout": 15000
+        }
+      },
+      "id": "44a31fea-a1c8-592a-9de6-9cb168b688ef",
+      "name": "Submit to API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "04d455ea-b61d-52df-a60e-46bf91b241d5",
+              "leftValue": "={{ $json.statusCode === 200 || $json.statusCode === 201 }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "looseTypeValidation": true,
+        "options": {}
+      },
+      "id": "56d10e16-4de4-559f-bb67-7f2d5e1cc6e4",
+      "name": "Accepted?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "={{ $json.body.is_update ? 'Picks updated ✅' : 'Picks saved ✅' }}",
+        "completionMessage": "={{ Object.keys($json.body.prediction.picks).length }} pick(s) saved for {{ $json.body.prediction.event_slug }}. You can resubmit until bell time.",
+        "options": {}
+      },
+      "id": "9204113f-85e8-50d5-9275-97fc0272dd01",
+      "name": "Success Page",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [
+        900,
+        -100
+      ],
+      "webhookId": "d89d8e5d-f322-5b6a-b30b-584e16eb4953"
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Couldn't save your picks",
+        "completionMessage": "={{ [$json.body?.error?.message, ...((($json.body?.error?.details) || []).map(d => d.message))].filter(Boolean).join(' ') || 'The prediction service is unavailable right now. Please try again in a minute.' }}",
+        "options": {}
+      },
+      "id": "8199dd85-bfdb-5c87-92c5-57e38fc5451a",
+      "name": "Error Page",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 1,
+      "position": [
+        900,
+        100
+      ],
+      "webhookId": "d43a3fd7-63b7-5f05-9920-54dc7ad4280e"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "prediction-saved",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "20ed6525-2ad7-54ba-bdcc-a20a9fe47134",
+      "name": "Prediction Saved",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        700
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_HEADER_AUTH_CREDENTIAL",
+          "name": "Prediction Webhook Auth"
+        }
+      },
+      "webhookId": "fa820295-3765-5ba6-adbe-3338603df438"
+    },
+    {
+      "parameters": {
+        "respondWith": "noData",
+        "options": {
+          "responseCode": 204
+        }
+      },
+      "id": "106aa5de-6c4c-534d-9b28-e609e51ed1cd",
+      "name": "Respond 204",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const safe = (s) => String(s ?? '')\n  .replace(/@/g, '@​')                 // no @everyone / @here / user pings\n  .replace(/([\\\\*_~`|>])/g, '\\\\$1');        // escape markdown\n\nconst b = $('Prediction Saved').item.json.body || {};\nconst name = safe(String(b.display_name || 'Someone').slice(0, 32));\nconst eventName = safe(String(b.event_name || b.event_slug || 'the next event').slice(0, 120));\nconst n = Number(b.pick_count) || 0;\nconst verb = b.is_update ? 'updated their picks' : 'locked in picks';\nreturn {\n  json: { content: `✅ **${name}** ${verb} for **${eventName}** (${n} ${n === 1 ? 'match' : 'matches'})` },\n};\n",
+        "mode": "runOnceForEachItem"
+      },
+      "id": "3feae75b-7bce-5c44-a562-b3a853c61178",
+      "name": "Build Confirmation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "authentication": "webhook",
+        "operation": "sendLegacy",
+        "content": "={{ $json.content }}",
+        "options": {}
+      },
+      "id": "2872c609-c4fb-54bd-b693-8e9248264e86",
+      "name": "Discord Confirmation",
+      "type": "n8n-nodes-base.discord",
+      "typeVersion": 2,
+      "position": [
+        660,
+        700
+      ],
+      "credentials": {
+        "discordWebhookApi": {
+          "id": "REPLACE_WITH_DISCORD_CREDENTIAL",
+          "name": "Discord Webhook"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Prediction Form": {
+      "main": [
+        [
+          {
+            "node": "Build Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Payload": {
+      "main": [
+        [
+          {
+            "node": "Submit to API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submit to API": {
+      "main": [
+        [
+          {
+            "node": "Accepted?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Accepted?": {
+      "main": [
+        [
+          {
+            "node": "Success Page",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Error Page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prediction Saved": {
+      "main": [
+        [
+          {
+            "node": "Respond 204",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond 204": {
+      "main": [
+        [
+          {
+            "node": "Build Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Confirmation": {
+      "main": [
+        [
+          {
+            "node": "Discord Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "UTC"
+  },
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
