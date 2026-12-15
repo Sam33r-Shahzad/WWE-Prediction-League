@@ -1,7 +1,3 @@
-/* ==========================================================================
-   WWE Fantasy League — arena-night theme. Mobile-first, min width 360px.
-   ========================================================================== */
-
 :root {
   --bg: #0d0d12;
   --bg-raised: #16161e;
@@ -109,7 +105,6 @@ h3 {
   left: 0.5rem;
 }
 
-/* ---- Layout -------------------------------------------------------------- */
 .app {
   min-height: 100vh;
   display: flex;
@@ -204,7 +199,6 @@ h3 {
   text-align: center;
 }
 
-/* ---- Text helpers --------------------------------------------------------- */
 .muted {
   color: var(--text-muted);
 }
@@ -269,7 +263,6 @@ h3 {
   gap: 1rem;
 }
 
-/* ---- Buttons & inputs ----------------------------------------------------- */
 .button {
   display: inline-flex;
   align-items: center;
@@ -386,7 +379,6 @@ h3 {
   accent-color: var(--gold);
 }
 
-/* ---- Event header & countdown --------------------------------------------- */
 .event__header {
   text-align: center;
   margin-bottom: 1.5rem;
@@ -440,7 +432,6 @@ h3 {
   font-weight: 700;
 }
 
-/* ---- Match cards ---------------------------------------------------------- */
 .card-list {
   display: flex;
   flex-direction: column;
@@ -529,7 +520,6 @@ h3 {
   margin-left: 0.4rem;
 }
 
-/* ---- Wrestler selection cards --------------------------------------------- */
 .wrestler {
   position: relative;
   display: flex;
@@ -611,7 +601,6 @@ h3 {
   color: var(--green);
 }
 
-/* ---- Submit bar ----------------------------------------------------------- */
 .submit-bar {
   position: sticky;
   bottom: 0;
@@ -641,7 +630,6 @@ h3 {
   }
 }
 
-/* ---- AI panel ------------------------------------------------------------- */
 .ai-panel,
 .past-event {
   margin-bottom: 1rem;
@@ -721,7 +709,6 @@ h3 {
   flex: 1;
 }
 
-/* ---- Results & tables ----------------------------------------------------- */
 .results {
   list-style: none;
   margin: 0 0 1.25rem;
@@ -827,7 +814,6 @@ h3 {
   }
 }
 
-/* ---- Admin ---------------------------------------------------------------- */
 .admin-layout {
   display: grid;
   gap: 2rem;

@@ -23,14 +23,12 @@ ROOT = Path(__file__).resolve().parent.parent
 WORKFLOW_DIR = ROOT / "workflows"
 
 ALLOWED_TYPES = {
-    # core node types named in the intent
     "n8n-nodes-base.scheduleTrigger",
     "n8n-nodes-base.supabase",
     "n8n-nodes-base.discord",
     "n8n-nodes-base.formTrigger",
     "n8n-nodes-base.httpRequest",
     "n8n-nodes-base.code",
-    # plumbing (spec §5)
     "n8n-nodes-base.if",
     "n8n-nodes-base.set",
     "n8n-nodes-base.splitInBatches",
@@ -40,7 +38,6 @@ ALLOWED_TYPES = {
     "n8n-nodes-base.webhook",
     "n8n-nodes-base.respondToWebhook",
     "n8n-nodes-base.stickyNote",
-    # LLM step (spec §5.3)
     "@n8n/n8n-nodes-langchain.chainLlm",
     "@n8n/n8n-nodes-langchain.lmChatOpenAi",
     "@n8n/n8n-nodes-langchain.outputParserStructured",
@@ -50,9 +47,9 @@ REQUIRED_NODE = ("id", "name", "type", "typeVersion", "position", "parameters")
 CONNECTION_KINDS = {"main", "ai_languageModel", "ai_outputParser"}
 
 SECRET_PATTERNS = [
-    re.compile(r"sk-or-v1-[A-Za-z0-9]{20,}"),                       # OpenRouter key
-    re.compile(r"sk-[A-Za-z0-9]{32,}"),                             # OpenAI-style key
-    re.compile(r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\."),      # JWT (Supabase keys)
+    re.compile(r"sk-or-v1-[A-Za-z0-9]{20,}"),
+    re.compile(r"sk-[A-Za-z0-9]{32,}"),
+    re.compile(r"eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\."),
     re.compile(r"discord(?:app)?\.com/api/webhooks/\d+/[A-Za-z0-9_-]{20,}"),
 ]
 
@@ -65,7 +62,6 @@ def check_js(code_nodes: list[tuple[str, str]]) -> list[str]:
     errors = []
     with tempfile.TemporaryDirectory() as tmp:
         for name, js in code_nodes:
-            # n8n runs Code-node bodies inside an async function.
             path = Path(tmp) / "node.js"
             path.write_text(f"(async function () {{\n{js}\n}});\n")
             res = subprocess.run([node, "--check", str(path)], capture_output=True, text=True)
@@ -122,7 +118,6 @@ def validate(path: Path) -> list[str]:
                     if t.get("node") not in names:
                         errors.append(f"connection '{src}' -> unknown node '{t.get('node')}'")
 
-    # every non-trigger, non-sticky node should have an incoming connection
     incoming = {t["node"] for kinds in wf.get("connections", {}).values()
                 for outputs in kinds.values() for targets in outputs for t in targets}
     sources = set(wf.get("connections", {}))

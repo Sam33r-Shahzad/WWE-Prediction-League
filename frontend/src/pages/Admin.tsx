@@ -13,7 +13,6 @@ interface DraftMatch extends Match {
 interface Draft {
   slug: string;
   name: string;
-  /** Original ISO kept until the date input is edited, so locked events round-trip exactly. */
   eventDateIso: string;
   eventDateLocal: string;
   resultsSourceUrl: string;
@@ -96,7 +95,7 @@ function KeyGate({ onSubmit, message }: { onSubmit: (key: string) => void; messa
         <button className="button button--primary" type="submit">
           Continue
         </button>
-        <p className="muted small">The key is kept in this browser tab only and is sent as the X-Admin-Key header.</p>
+  
       </form>
     </article>
   );
@@ -227,7 +226,6 @@ function EventManager({ adminKey, onSignOut }: { adminKey: string; onSignOut: (m
       setErrors([{ field: "event_date", message: "Bell time is required." }]);
       return;
     }
-    // Fold any half-typed participant into its chip list before sending.
     const matches: Match[] = draft.matches.map((m) => {
       const pending = m.draftParticipant.trim();
       const participants =

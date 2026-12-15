@@ -23,7 +23,6 @@ export function Leaderboard() {
     }
   }, []);
 
-  // Poll every 60s while the tab is visible; refresh immediately when it becomes visible again.
   useEffect(() => {
     refresh();
     const id = window.setInterval(() => {

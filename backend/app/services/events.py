@@ -12,7 +12,7 @@ from ..errors import ApiError, pydantic_details
 from .picks import normalize
 
 ALLOWED_SOURCE_HOSTS = ("wikipedia.org", "cagematch.net")
-FORM_SLOTS = 8  # n8n fallback form has "Match 1..8 Winner" fields
+FORM_SLOTS = 8
 
 
 class MatchIn(BaseModel):
@@ -134,7 +134,6 @@ def plan_event_write(
             )
         return {"results_source_url": row["results_source_url"]}, warnings
 
-    # upcoming: everything is editable
     if prediction_count:
         old = {str(m["match_no"]) for m in existing.get("matches") or []}
         new = {str(m.match_no) for m in event_in.matches}

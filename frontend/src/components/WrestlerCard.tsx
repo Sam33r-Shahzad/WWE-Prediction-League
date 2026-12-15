@@ -4,7 +4,6 @@ interface Props {
   name: string;
   selected: boolean;
   disabled: boolean;
-  /** Set after scoring: true = won, false = lost, undefined = not scored. */
   won?: boolean;
   onSelect?: () => void;
 }

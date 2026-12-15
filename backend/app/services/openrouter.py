@@ -20,7 +20,11 @@ from ..errors import ApiError
 log = logging.getLogger(__name__)
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
-TIMEOUT_SECONDS = 20
+TIMEOUT_SECONDS = 90
+# Reasoning models spend part of this budget thinking before they answer, so it
+# must be far larger than the visible text needs or the reply is cut off.
+PREVIEW_MAX_TOKENS = 4000
+RECAP_MAX_TOKENS = 3000
 MAX_PREVIEW_CHARS = 600
 MAX_RECAP_CHARS = 2000
 
@@ -52,7 +56,6 @@ class AIService:
     def enabled(self) -> bool:
         return bool(self.api_key)
 
-    # ---- public ---------------------------------------------------------------
     def preview(self, event: dict) -> tuple[list[dict], bool]:
         matches = event.get("matches") or []
         key = self._key("preview", event["slug"], matches)
@@ -64,7 +67,7 @@ class AIService:
                 for m in matches
             ]
             user = f"Event: {event['name']}\nMatch card (JSON):\n{json.dumps(card, ensure_ascii=False)}"
-            raw = self._complete(PREVIEW_SYSTEM, user, max_tokens=1200, json_mode=True)
+            raw = self._complete(PREVIEW_SYSTEM, user, max_tokens=PREVIEW_MAX_TOKENS, json_mode=True)
             return self._parse_previews(raw, {int(m["match_no"]) for m in matches})
 
         return self._cached(key, build)
@@ -85,14 +88,13 @@ class AIService:
                 else:
                     lines.append(f"- {title} ({people}): {str(r.get('outcome', 'unknown')).replace('_', ' ')}")
             user = f"Event: {event['name']}\nResults:\n" + "\n".join(lines)
-            text = self._complete(RECAP_SYSTEM, user, max_tokens=700, json_mode=False).strip()
+            text = self._complete(RECAP_SYSTEM, user, max_tokens=RECAP_MAX_TOKENS, json_mode=False).strip()
             if not text:
                 raise ApiError(503, "ai_unavailable", "The AI service returned an empty recap.")
             return text[:MAX_RECAP_CHARS]
 
         return self._cached(key, build)
 
-    # ---- internals ------------------------------------------------------------
     @staticmethod
     def _key(kind: str, slug: str, content: Any) -> str:
         digest = hashlib.sha256(json.dumps(content, sort_keys=True, default=str).encode()).hexdigest()[:16]
@@ -116,6 +118,8 @@ class AIService:
             "temperature": 0.4,
             "max_tokens": max_tokens,
         }
+        if self.model == "openrouter/free" or self.model.endswith(":free"):
+            body["reasoning"] = {"effort": "low"}
         if json_mode:
             body["response_format"] = {"type": "json_object"}
         try:

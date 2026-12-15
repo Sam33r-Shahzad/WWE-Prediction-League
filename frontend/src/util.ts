@@ -1,4 +1,3 @@
-/** Small shared helpers: storage, formatting, server-clock offset. */
 
 export function readJSON<T>(storage: Storage, key: string, fallback: T): T {
   try {
@@ -13,11 +12,9 @@ export function writeJSON(storage: Storage, key: string, value: unknown): void {
   try {
     storage.setItem(key, JSON.stringify(value));
   } catch {
-    /* storage full or disabled: selections just won't persist */
   }
 }
 
-/** ms to add to Date.now() to get the server's clock. */
 export function clockOffset(serverTime: string): number {
   const server = Date.parse(serverTime);
   return Number.isNaN(server) ? 0 : server - Date.now();
@@ -49,7 +46,6 @@ export function initials(name: string): string {
   return (pick[0][0] + pick[pick.length - 1][0]).toUpperCase();
 }
 
-/** Stable hue per name for the monogram background. */
 export function nameHue(name: string): number {
   let h = 0;
   for (const ch of name) h = (h * 31 + ch.codePointAt(0)!) % 360;
@@ -70,14 +66,12 @@ export function slugify(name: string): string {
     .slice(0, 64);
 }
 
-/** ISO (UTC) -> value for <input type="datetime-local"> in the viewer's timezone. */
 export function isoToLocalInput(iso: string): string {
   const d = new Date(iso);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** <input type="datetime-local"> value (local time) -> ISO UTC string. */
 export function localInputToIso(value: string): string {
   return new Date(value).toISOString();
 }

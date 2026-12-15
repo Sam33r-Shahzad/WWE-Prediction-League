@@ -69,7 +69,17 @@ def test_preview_and_cache(make_app, repo):
     assert call["json"]["model"] == "anthropic/claude-sonnet-4.5"
     assert call["headers"]["Authorization"] == "Bearer sk-or-test"
     assert call["headers"]["HTTP-Referer"] == "http://localhost:5173"
-    assert call["timeout"] == 20
+    assert call["timeout"] == 90
+    assert call["json"]["max_tokens"] == 4000
+    assert "reasoning" not in call["json"]
+
+
+def test_free_models_use_low_reasoning(make_app, repo):
+    repo.add_event()
+    http = FakeHTTP(PREVIEW_JSON)
+    ai = AIService("sk-or-test", "openrouter/free", "http://localhost:5173", 3600, session=http)
+    assert make_app(ai=ai).test_client().get("/api/events/demo/preview").status_code == 200
+    assert http.calls[0]["json"]["reasoning"] == {"effort": "low"}
 
 
 def test_preview_cache_invalidated_when_card_changes(make_app, repo):

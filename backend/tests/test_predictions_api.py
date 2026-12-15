@@ -38,7 +38,7 @@ def test_insert_then_update(client, repo, notifications):
 
 def test_deadline_at_bell_time_rejected_even_if_still_upcoming(client, repo, frozen_now):
     repo.add_event(event_date=NOW + timedelta(minutes=5))
-    frozen_now.set(NOW + timedelta(minutes=5))  # exactly bell time
+    frozen_now.set(NOW + timedelta(minutes=5))
     res = post(client)
     assert res.status_code == 409
     assert res.json["error"]["code"] == "deadline_passed"

@@ -42,7 +42,7 @@ def test_upsert_prediction_request(captured):
     assert q(req)["on_conflict"] == "event_id,discord_username"
     prefer = req.headers["prefer"]
     assert "resolution=merge-duplicates" in prefer
-    assert "missing=default" in prefer  # submitted_at keeps its default / existing value
+    assert "missing=default" in prefer
     assert json.loads(req.content)["picks"] == {"1": "A"}
 
 
@@ -72,7 +72,6 @@ def test_leaderboard_order(captured):
 def test_get_event_by_slug_empty(captured):
     repo, calls = captured
     calls.clear()
-    # simulate no rows
     repo._db = type("C", (), {"table": lambda self, n: SyncPostgrestClient(
         "https://x/rest/v1", http_client=httpx.Client(transport=httpx.MockTransport(
             lambda r: httpx.Response(200, json=[])))).from_(n)})()

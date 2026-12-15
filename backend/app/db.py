@@ -27,7 +27,7 @@ class SupabaseRepo:
             from supabase import create_client
 
             client = create_client(url, service_role_key)
-        self._db = client  # anything with .table(name) -> postgrest request builder
+        self._db = client
 
     def _t(self, name: str):
         return self._db.table(name)
@@ -36,7 +36,6 @@ class SupabaseRepo:
     def _first(data: list[dict[str, Any]] | None) -> dict | None:
         return data[0] if data else None
 
-    # ---- events ---------------------------------------------------------------
     def get_event_by_slug(self, slug: str) -> dict | None:
         res = self._t("events").select(EVENT_COLUMNS).eq("slug", slug).limit(1).execute()
         return self._first(res.data)
@@ -60,7 +59,6 @@ class SupabaseRepo:
         res = self._t("events").update(fields).eq("id", event_id).execute()
         return res.data[0]
 
-    # ---- predictions ----------------------------------------------------------
     def get_prediction(self, event_id: str, discord_username: str) -> dict | None:
         res = (
             self._t("predictions")
@@ -73,8 +71,6 @@ class SupabaseRepo:
         return self._first(res.data)
 
     def upsert_prediction(self, row: dict) -> dict:
-        # default_to_null=False: columns we don't send (submitted_at) keep their
-        # default on insert and their existing value on update.
         res = (
             self._t("predictions")
             .upsert(row, on_conflict="event_id,discord_username", default_to_null=False)
@@ -98,7 +94,6 @@ class SupabaseRepo:
         )
         return res.data or []
 
-    # ---- leaderboard ----------------------------------------------------------
     def leaderboard(self, limit: int) -> list[dict]:
         res = (
             self._t("leaderboard")

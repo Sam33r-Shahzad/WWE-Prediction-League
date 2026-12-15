@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 interface Props {
-  /** Target instant (ISO). */
   target: string;
-  /** ms offset from the client clock to the server clock. */
   offset: number;
   onExpire?: () => void;
 }

@@ -30,7 +30,6 @@ class FakeRepo:
         self.predictions: list[dict] = []
         self.leaders: list[dict] = []
 
-    # helpers for tests
     def add_event(self, slug="demo", status="upcoming", event_date=None, matches=None, results=None, name="Demo Show"):
         row = {
             "id": str(uuid.uuid4()),
@@ -48,7 +47,6 @@ class FakeRepo:
         self.events[row["id"]] = row
         return row
 
-    # Repo contract
     def get_event_by_slug(self, slug):
         return next((copy.deepcopy(e) for e in self.events.values() if e["slug"] == slug), None)
 

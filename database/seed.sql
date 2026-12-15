@@ -1,12 +1,3 @@
--- =============================================================================
--- Sample data: one upcoming event 3 days from now. Safe to re-run (resets it).
--- To test scoring, move it into the past and point it at a real past PLE:
---   update events set event_date = now() - interval '1 day',
---     results_source_url = 'https://en.wikipedia.org/wiki/WrestleMania_41'
---   where slug = 'demo-showdown';
--- (Update the match participants to that card too, so the LLM can map results.)
--- =============================================================================
-
 insert into public.events (slug, name, event_date, results_source_url, matches)
 values (
   'demo-showdown',

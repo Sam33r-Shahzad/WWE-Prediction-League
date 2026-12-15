@@ -35,7 +35,7 @@ def picks_open(event: dict, now: datetime) -> bool:
 class PickError:
     match_no: str
     value: str
-    reason: str  # unknown_match | no_match | ambiguous
+    reason: str
     candidates: tuple[str, ...] = ()
 
     def as_dict(self) -> dict:

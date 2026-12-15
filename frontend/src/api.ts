@@ -44,7 +44,6 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   try {
     body = await res.json();
   } catch {
-    /* non-JSON body */
   }
 
   if (!res.ok) {

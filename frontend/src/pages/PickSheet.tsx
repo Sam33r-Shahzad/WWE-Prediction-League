@@ -29,7 +29,6 @@ export function PickSheet({ aiEnabled }: { aiEnabled: boolean }) {
       try {
         let slug = routeSlug;
         if (!slug) {
-          // Home: the next upcoming event, else the most recently scored one.
           const upcoming = await api.listEvents(["upcoming"], 1);
           slug = upcoming.events[0]?.slug;
           if (!slug) slug = (await api.listEvents(["locked", "scored"], 1)).events[0]?.slug;
@@ -102,7 +101,6 @@ function EventView({
     [event.matches],
   );
 
-  // Picks persist per event in localStorage; drop any that no longer match the card.
   const [picks, setPicks] = useState<Picks>(() => {
     const saved = readJSON<Picks>(localStorage, picksKey(event.slug), {});
     return Object.fromEntries(Object.entries(saved).filter(([no, name]) => validNames.get(no)?.has(name)));

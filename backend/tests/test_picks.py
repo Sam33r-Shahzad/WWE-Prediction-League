@@ -19,11 +19,11 @@ def test_normalize(raw, expected):
 @pytest.mark.parametrize(
     "value, expected",
     [
-        ("Cody Rhodes", "Cody Rhodes"),      # exact
-        ("cody rhodes", "Cody Rhodes"),      # case
-        ("  CODY   rhodes ", "Cody Rhodes"), # whitespace
-        ("Cody", "Cody Rhodes"),             # unique prefix
-        ("rhodes", "Cody Rhodes"),           # unique substring
+        ("Cody Rhodes", "Cody Rhodes"),
+        ("cody rhodes", "Cody Rhodes"),
+        ("  CODY   rhodes ", "Cody Rhodes"),
+        ("Cody", "Cody Rhodes"),
+        ("rhodes", "Cody Rhodes"),
         ("cena", "John Cena"),
     ],
 )
@@ -37,7 +37,6 @@ def test_resolve_accents():
 
 
 def test_exact_beats_prefix():
-    # "The Usos" is a prefix of "The Usos Jr" but an exact match wins.
     assert resolve_name("the usos", CARD[2]["participants"]) == ("The Usos", ())
 
 
@@ -74,6 +73,6 @@ def test_canonical_order_is_numeric():
 def test_picks_open_boundaries():
     event = {"status": "upcoming", "event_date": iso(NOW)}
     assert picks_open(event, NOW - timedelta(seconds=1))
-    assert not picks_open(event, NOW)                       # exactly at bell time: closed
+    assert not picks_open(event, NOW)
     assert not picks_open(event, NOW + timedelta(minutes=1))
     assert not picks_open({**event, "status": "locked"}, NOW - timedelta(days=1))

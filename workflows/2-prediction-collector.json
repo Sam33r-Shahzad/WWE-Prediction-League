@@ -256,7 +256,7 @@
     },
     {
       "parameters": {
-        "jsCode": "const safe = (s) => String(s ?? '')\n  .replace(/@/g, '@​')                 // no @everyone / @here / user pings\n  .replace(/([\\\\*_~`|>])/g, '\\\\$1');        // escape markdown\n\nconst b = $('Prediction Saved').item.json.body || {};\nconst name = safe(String(b.display_name || 'Someone').slice(0, 32));\nconst eventName = safe(String(b.event_name || b.event_slug || 'the next event').slice(0, 120));\nconst n = Number(b.pick_count) || 0;\nconst verb = b.is_update ? 'updated their picks' : 'locked in picks';\nreturn {\n  json: { content: `✅ **${name}** ${verb} for **${eventName}** (${n} ${n === 1 ? 'match' : 'matches'})` },\n};\n",
+        "jsCode": "const safe = (s) => String(s ?? '')\n  .replace(/@/g, '@​')\n  .replace(/([\\\\*_~`|>])/g, '\\\\$1');\n\nconst b = $('Prediction Saved').item.json.body || {};\nconst name = safe(String(b.display_name || 'Someone').slice(0, 32));\nconst eventName = safe(String(b.event_name || b.event_slug || 'the next event').slice(0, 120));\nconst n = Number(b.pick_count) || 0;\nconst verb = b.is_update ? 'updated their picks' : 'locked in picks';\nreturn {\n  json: { content: `✅ **${name}** ${verb} for **${eventName}** (${n} ${n === 1 ? 'match' : 'matches'})` },\n};\n",
         "mode": "runOnceForEachItem"
       },
       "id": "3feae75b-7bce-5c44-a562-b3a853c61178",

@@ -1,15 +1,5 @@
--- =============================================================================
--- WWE Fantasy League — database schema (Supabase / PostgreSQL 14+)
--- Safe to re-run: every statement is idempotent.
--- =============================================================================
+create extension if not exists pgcrypto;
 
-create extension if not exists pgcrypto;  -- gen_random_uuid() on older Postgres
-
--- -----------------------------------------------------------------------------
--- events: one row per premium live event (PLE)
--- matches: [{ "match_no": 1, "title": "...", "participants": ["A","B"], "is_main_event": false }]
--- results: [{ "match_no": 1, "winner": "A" | null, "outcome": "win|draw|no_contest|unknown" }]
--- -----------------------------------------------------------------------------
 create table if not exists public.events (
   id                 uuid primary key default gen_random_uuid(),
   slug               text not null unique,
@@ -27,10 +17,6 @@ create table if not exists public.events (
 
 create index if not exists events_status_event_date_idx on public.events (status, event_date);
 
--- -----------------------------------------------------------------------------
--- predictions: one row per user per event (latest submission wins)
--- picks: { "1": "Roman Reigns", "2": "Rhea Ripley" }  (keys are match_no)
--- -----------------------------------------------------------------------------
 create table if not exists public.predictions (
   id               uuid primary key default gen_random_uuid(),
   event_id         uuid not null references public.events (id) on delete cascade,
@@ -47,9 +33,6 @@ create table if not exists public.predictions (
 
 create index if not exists predictions_event_unscored_idx on public.predictions (event_id) where not scored;
 
--- -----------------------------------------------------------------------------
--- leaderboard: running totals per user
--- -----------------------------------------------------------------------------
 create table if not exists public.leaderboard (
   discord_username text primary key,
   display_name     text,
@@ -61,12 +44,6 @@ create table if not exists public.leaderboard (
 
 create index if not exists leaderboard_rank_idx on public.leaderboard (total_points desc, correct_picks desc);
 
--- -----------------------------------------------------------------------------
--- increment_leaderboard_points
--- Atomically marks a prediction as scored and adds its points to the
--- leaderboard. Returns false (and changes nothing) if the prediction was
--- already scored or does not exist, so retries can never double-count.
--- -----------------------------------------------------------------------------
 create or replace function public.increment_leaderboard_points(
   p_prediction_id uuid,
   p_points        int,
@@ -106,10 +83,6 @@ begin
 end;
 $$;
 
--- -----------------------------------------------------------------------------
--- Security: RLS on, no policies. n8n and Flask use the service-role key, which
--- bypasses RLS; the anon/authenticated roles get nothing.
--- -----------------------------------------------------------------------------
 alter table public.events      enable row level security;
 alter table public.predictions enable row level security;
 alter table public.leaderboard enable row level security;
@@ -118,7 +91,6 @@ revoke execute on function public.increment_leaderboard_points(uuid, int, int) f
 
 do $$
 begin
-  -- Supabase roles; skipped on plain Postgres where they don't exist.
   if exists (select 1 from pg_roles where rolname = 'anon') then
     execute 'revoke execute on function public.increment_leaderboard_points(uuid, int, int) from anon';
   end if;
